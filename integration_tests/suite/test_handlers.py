@@ -1977,7 +1977,64 @@ def test_wake_mobile(base_asset: BaseAssetLaunchingHelper) -> None:
         (
             rf'Pushmobile,WAZO_DST_UUID: {user["uuid"]},'
             rf'WAZO_VIDEO_ENABLED: 1,WAZO_RING_TIME: 42,'
-            rf'WAZO_TIMESTAMP: {DATETIME_REGEX}'
+            rf'WAZO_TIMESTAMP: {DATETIME_REGEX},'
+            rf'WAZO_DST_MOBILE_FALLBACK_ENABLED: 0,'
+            rf'WAZO_DST_MOBILE_PHONE_NUMBER: ,'
+            rf'WAZO_DST_LINE_CONTEXT: '
+        ),
+        recv_cmds['EXEC UserEvent'],
+    )
+
+
+def test_wake_mobile_with_mobile_fallback(base_asset: BaseAssetLaunchingHelper) -> None:
+    with base_asset.db.queries() as queries:
+        context = queries.insert_context()
+        user = queries.insert_user(
+            mobilephonenumber='5551234567',
+            mobile_fallback_enabled=True,
+        )
+        line = queries.insert_line(context=context['name'])
+        queries.insert_user_line(user['id'], line['id'])
+
+    variables = {
+        'WAZO_WAIT_FOR_MOBILE': '1',
+        'WAZO_VIDEO_ENABLED': '0',
+        'WAZO_RING_TIME': '42',
+    }
+    recv_cmds = base_asset.agid.wake_mobile(user['uuid'], variables=variables)[1]
+
+    assert recv_cmds['FAILURE'] is False
+    assert re.fullmatch(
+        (
+            rf'Pushmobile,WAZO_DST_UUID: {user["uuid"]},'
+            rf'WAZO_VIDEO_ENABLED: 0,WAZO_RING_TIME: 42,'
+            rf'WAZO_TIMESTAMP: {DATETIME_REGEX},'
+            rf'WAZO_DST_MOBILE_FALLBACK_ENABLED: 1,'
+            rf'WAZO_DST_MOBILE_PHONE_NUMBER: 5551234567,'
+            rf'WAZO_DST_LINE_CONTEXT: {context["name"]}'
+        ),
+        recv_cmds['EXEC UserEvent'],
+    )
+
+
+def test_wake_mobile_unknown_user(base_asset: BaseAssetLaunchingHelper) -> None:
+    user_uuid = '00000000-0000-4000-8000-000000000404'
+    variables = {
+        'WAZO_WAIT_FOR_MOBILE': '1',
+        'WAZO_VIDEO_ENABLED': '0',
+        'WAZO_RING_TIME': '42',
+    }
+    recv_cmds = base_asset.agid.wake_mobile(user_uuid, variables=variables)[1]
+
+    assert recv_cmds['FAILURE'] is False
+    assert re.fullmatch(
+        (
+            rf'Pushmobile,WAZO_DST_UUID: {user_uuid},'
+            rf'WAZO_VIDEO_ENABLED: 0,WAZO_RING_TIME: 42,'
+            rf'WAZO_TIMESTAMP: {DATETIME_REGEX},'
+            rf'WAZO_DST_MOBILE_FALLBACK_ENABLED: 0,'
+            rf'WAZO_DST_MOBILE_PHONE_NUMBER: ,'
+            rf'WAZO_DST_LINE_CONTEXT: '
         ),
         recv_cmds['EXEC UserEvent'],
     )
